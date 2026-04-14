@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reaction Time Experiment</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1"></script>
+    <style>
+        :root {
+            --primary: #28a745;
+            --secondary: #007bff;
+            --bg: #f4f7f6;
+            --text: #333;
+        }
+
+        body, html {
+            margin: 0; padding: 0;
+            width: 100%; height: 100%;
+            overflow: hidden;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: var(--bg);
+            color: var(--text);
+        }
+
+        /* Screens */
+        .screen {
+            background: white;
+            padding: 40px;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            text-align: center;
+            z-index: 10;
+        }
+
+        #welcome-screen, #results-container { display: block; }
+        #task-canvas { display: none; position: absolute; top: 0; left: 0; cursor: crosshair; }
+        #results-container { display: none; width: 90%; max-width: 800px; }
+
+        input {
+            padding: 12px;
+            font-size: 16px;
+            border: 2px solid #ddd;
+            border-radius: 6px;
+            margin-bottom: 15px;
+            width: 80%;
+        }
+
+        button {
+            padding: 12px 24px;
+            font-size: 16px;
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        button:hover { opacity: 0.9; }
+
+        #status {
+            position: fixed;
+            top: 20px; left: 20px;
+            font-weight: bold;
+            z-index: 100;
+        }
+
+        .chart-wrapper {
+            position: relative;
+            height: 350px;
+            width: 100%;
+            margin-top: 20px;
+        }
+
+        /* Loading Spinner */
+        #loader { display: none; margin: 20px auto; border: 4px solid #f3f3f3; border-top: 4px solid var(--secondary); border-radius: 50%; width: 30px; height: 30px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+
+    <div id="status"></div>
+
+    <div id="welcome-screen" class="screen">
+        <h1>Reaction Timer</h1>
+        <p>Click the red circles as quickly as possible.</p>
+        <input type="text" id="participant-id" placeholder="Enter Name or ID">
+        <br>
+        <button id="start-btn">Begin Task</button>
+    </div>
+
+    <canvas id="task-canvas"></canvas>
+
+    <div id="results-container" class="screen">
+        <h2>Your Results</h2>
+        <p id="personal-avg"></p>
+        <div id="loader"></div>
+        <div class="chart-wrapper">
+            <canvas id="comparisonChart"></canvas>
+        </div>
+        <button onclick="location.reload()" style="background-color: var(--secondary); margin-top:20px;">Restart Experiment</button>
+    </div>
+
+    <script>
+        const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxPVNXE5Sfvx5i8o7rUslDAHhgxr1MRHA10_6UQZwTJOsXLipmqsfP33TFuygWbVZ4isg/exec";
+        
+        const welcomeScreen = document.getElementById('welcome-screen');
+        const resultsContainer = document.getElementById('results-container');
+        const canvas = document.getElementById('task-canvas');
+        const ctx = canvas.getContext('2d');
+        const idInput = document.getElementById('participant-id');
+        const startBtn = document.getElementById('start-btn');
+        const statusDiv = document.getElementById('status');
+        const loader = document.getElementById('loader');
+
+        let participantId;
+        let trials = [];
+        let currentTrial = 0;
+        const totalTrials = 10;
+        const circleRadius = 50;
+        let startTime, circleX, circleY;
+
+        startBtn.addEventListener('click', () => {
+            participantId = idInput.value.trim() || "ANON-" + Math.random().toString(36).substr(2, 5).toUpperCase();
+            welcomeScreen.style.display = 'none';
+            canvas.style.display = 'block';
+            resizeCanvas();
+            nextTrial();
+        });
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+
+        function nextTrial() {
+            if (currentTrial >= totalTrials) {
+                finishExperiment();
+                return;
+            }
+            statusDiv.innerText = `Trial: ${currentTrial + 1} / ${totalTrials}`;
+            setTimeout(() => {
+                circleX = Math.random() * (canvas.width - (circleRadius * 2)) + circleRadius;
+                circleY = Math.random() * (canvas.height - (circleRadius * 2)) + circleRadius;
+                drawCircle(circleX, circleY);
+            }, 500);
+        }
+
+        function drawCircle(x, y) {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.beginPath();
+            ctx.arc(x, y, circleRadius, 0, Math.PI * 2);
+            ctx.fillStyle = "#ff4757";
+            ctx.fill();
+            ctx.closePath();
+            startTime = Date.now();
+        }
+
+        canvas.addEventListener('mousedown', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+            const dist = Math.sqrt((mouseX - circleX) ** 2 + (mouseY - circleY) ** 2);
+            
+            if (dist < circleRadius && startTime) {
+                const rt = Date.now() - startTime;
+                trials.push(rt);
+                startTime = null;
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                currentTrial++;
+                nextTrial();
+            }
+        });
+
+        async function finishExperiment() {
+            canvas.style.display = 'none';
+            resultsContainer.style.display = 'block';
+            loader.style.display = 'block';
+            statusDiv.innerText = "";
+            
+            const userAvg = trials.reduce((a, b) => a + b, 0) / trials.length;
+            document.getElementById('personal-avg').innerText = `Your Average: ${Math.round(userAvg)}ms`;
+
+            // POST to Google Sheets
+            try {
+                for (let i = 0; i < trials.length; i++) {
+                    await fetch(WEB_APP_URL, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        body: JSON.stringify({
+                            Participant_ID: participantId,
+                            Trial_Number: i + 1,
+                            Reaction_Time: trials[i]
+                        })
+                    });
+                }
+
+                // GET historical data
+                const response = await fetch(WEB_APP_URL);
+                const historicalData = await response.json();
+                loader.style.display = 'none';
+                showResults(historicalData, userAvg);
+            } catch (err) {
+                loader.style.display = 'none';
+                document.getElementById('personal-avg').innerText += " (Data saved offline)";
+            }
+        }
+
+        function showResults(allData, userAvg) {
+            const binSize = 50;
+            const maxVal = Math.max(...allData, userAvg) + 100;
+            const bins = {};
+            for (let i = 0; i < maxVal; i += binSize) bins[i] = 0;
+
+            allData.forEach(val => {
+                const b = Math.floor(val / binSize) * binSize;
+                if (bins[b] !== undefined) bins[b]++;
+            });
+
+            const labels = Object.keys(bins).map(b => `${b}ms`);
+            
+            new Chart(document.getElementById('comparisonChart'), {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'All Participants',
+                        data: Object.values(bins),
+                        backgroundColor: 'rgba(40, 167, 69, 0.4)',
+                        borderColor: '#28a745',
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        annotation: {
+                            annotations: {
+                                userLine: {
+                                    type: 'line',
+                                    xMin: userAvg / binSize,
+                                    xMax: userAvg / binSize,
+                                    borderColor: 'red',
+                                    borderWidth: 4,
+                                    label: {
+                                        display: true,
+                                        content: 'YOU',
+                                        backgroundColor: 'red'
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+    </script>
+</body>
+</html>
